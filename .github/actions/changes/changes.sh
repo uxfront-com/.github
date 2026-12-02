@@ -66,13 +66,45 @@ need_commit() {
 	fi
 }
 
-# Succeeds when a package.json differs between $base and $head only in its
-# top-level `version`. A file that's new, deleted or not a JSON object fails.
-version_only() {
+# Drops what a release changes in a package.json: the top-level `version`, and
+# the value of each dependency on the workspace, which changesets bumps with
+# its updateInternalDependencies. The key stays, so adding or removing a
+# dependency, or moving one off the workspace, still shows.
+# shellcheck disable=SC2016 # $field is jq's
+RELEASE_FIELDS='del(.version)
+	| reduce ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies") as $field (.;
+		if (.[$field] | type) == "object" then
+			.[$field] |= map_values(if type == "string" and startswith("workspace:") then "workspace:" else . end)
+		else . end)'
+
+# Succeeds when a package.json differs between $base and $head only in what a
+# release changes. A file that's new, deleted or not a JSON object fails.
+release_package() {
 	local before after
-	before="$(git show "$base:$1" 2> /dev/null | jq -S 'del(.version)' 2> /dev/null)" || return 1
-	after="$(git show "$head:$1" 2> /dev/null | jq -S 'del(.version)' 2> /dev/null)" || return 1
+	before="$(git show "$base:$1" 2> /dev/null | jq -S "$RELEASE_FIELDS" 2> /dev/null)" || return 1
+	after="$(git show "$head:$1" 2> /dev/null | jq -S "$RELEASE_FIELDS" 2> /dev/null)" || return 1
 	[ "$before" = "$after" ]
+}
+
+# Succeeds when every line pnpm-lock.yaml changes between $base and $head is a
+# `specifier: workspace:` line, and each hunk removes and adds them in pairs at
+# the same indentation, so each one only moves a range. A file that's new or
+# deleted fails.
+release_lockfile() {
+	git cat-file -e "$base:$1" 2> /dev/null && git cat-file -e "$head:$1" 2> /dev/null || return 1
+	git diff -U0 --no-renames "$base" "$head" -- "$1" | awk '
+		function pair(i) {
+			if (removed != added) exit 1
+			for (i = 1; i <= removed; i++) if (old[i] != new[i]) exit 1
+			removed = added = 0
+		}
+		/^@@/ { pair(); hunk = 1; next }
+		!hunk { next }
+		!/^[-+] *specifier: workspace:[^[:space:]]+$/ { bad = 1; exit }
+		/^-/ { old[++removed] = match(substr($0, 2), /[^ ]/) }
+		/^\+/ { new[++added] = match(substr($0, 2), /[^ ]/) }
+		END { if (bad) exit 1; pair() }
+	'
 }
 
 if ! jq -e 'type == "object"' "$GITHUB_EVENT_PATH" > /dev/null 2>&1; then
@@ -152,7 +184,13 @@ while IFS= read -r file; do
 	case "$file" in
 		.changeset/* | CHANGELOG.md | */CHANGELOG.md) ;;
 		package.json | */package.json)
-			if ! version_only "$file"; then
+			if ! release_package "$file"; then
+				release_only=false
+				break
+			fi
+			;;
+		pnpm-lock.yaml)
+			if ! release_lockfile "$file"; then
 				release_only=false
 				break
 			fi
@@ -164,7 +202,7 @@ while IFS= read -r file; do
 	esac
 done <<< "$changed"
 if [ "$release_only" = true ]; then
-	finish false "$compared: it changes only changesets, changelogs and package.json versions, like a Version Packages pull request or its merge."
+	finish false "$compared: it changes only changesets, changelogs, package.json versions and workspace ranges, and the lockfile's workspace specifiers, like a Version Packages pull request or its merge."
 fi
 
 if ! source_files="$(changed_files -- "${pathspecs[@]}")"; then
