@@ -3,8 +3,9 @@
 # repository, writes the event payload GitHub would send, runs
 # .github/actions/changes/changes.sh in it and checks the `source` output, the
 # warning and the step summary. It needs only bash, git and jq, so it runs the
-# same here and in changes-test.yml. A case sets the action's inputs, PATHS and
-# IGNORE, in its environment.
+# same here and in changes-test.yml.
+#
+# A case sets the action's inputs, PATHS and IGNORE, in its environment.
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")/../.." && pwd)/.github/actions/changes/changes.sh"
