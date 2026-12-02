@@ -143,6 +143,100 @@ printf '{\n\t"name": "b",\n\t"version": "1.0.0"\n}\n' > packages/b/package.json
 commit "add b"
 check new-package push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/b/package.json
 
+# Starts a case like fixture, adding a package b that depends on a through a
+# workspace range, and the lockfile that pins it. Leaves the new SHA in $start.
+workspace_fixture() {
+	fixture "$1"
+	mkdir -p packages/b
+	printf '{\n\t"name": "b",\n\t"version": "1.0.0",\n\t"dependencies": {\n\t\t"a": "workspace:^1.0.0"\n\t}\n}\n' > packages/b/package.json
+	cat > pnpm-lock.yaml <<-'LOCK'
+		lockfileVersion: '9.0'
+
+		importers:
+
+		  packages/a:
+		    dependencies:
+		      ms:
+		        specifier: 2.1.2
+		        version: 2.1.2
+
+		  packages/b:
+		    dependencies:
+		      a:
+		        specifier: workspace:^1.0.0
+		        version: link:../a
+	LOCK
+	commit "add b"
+	start="$(git rev-parse HEAD)"
+}
+
+# Sets the version of packages/b and the range it depends on a with, in its
+# package.json and in the lockfile.
+bump_b() {
+	jq --tab --arg v "$1" --arg range "$2" '.version = $v | .dependencies.a = $range' packages/b/package.json > package.tmp
+	mv package.tmp packages/b/package.json
+	sed -i.bak "s/specifier: workspace:.*/specifier: $2/" pnpm-lock.yaml
+	rm pnpm-lock.yaml.bak
+}
+
+# Rule 3: a release that also moves a workspace range, in package.json and in
+# the lockfile's specifier, like changesets' updateInternalDependencies.
+workspace_fixture workspace-range
+bump 1.1.0
+bump_b 1.0.1 workspace:^1.1.0
+printf '# a\n\n## 1.1.0\n\n- Add a.\n' > packages/a/CHANGELOG.md
+git rm -q .changeset/brave-fox.md
+commit "chore(release): version packages"
+check workspace-range push "$(push_event "$start" "$(git rev-parse HEAD)")" false
+
+# Rule 3: any other lockfile change, like a resolved version, isn't release-only.
+workspace_fixture lockfile-version
+bump 1.1.0
+bump_b 1.0.1 workspace:^1.1.0
+sed -i.bak 's/version: 2.1.2/version: 2.1.3/' pnpm-lock.yaml
+rm pnpm-lock.yaml.bak
+commit "a release and a resolved version"
+check lockfile-version push "$(push_event "$start" "$(git rev-parse HEAD)")" true pnpm-lock.yaml
+
+# Rule 3: a specifier that moves to another indentation isn't the same entry.
+workspace_fixture lockfile-indent
+bump_b 1.0.1 workspace:^1.1.0
+sed -i.bak 's/^        specifier: workspace:/      specifier: workspace:/' pnpm-lock.yaml
+rm pnpm-lock.yaml.bak
+commit "a specifier at another indentation"
+check lockfile-indent push "$(push_event "$start" "$(git rev-parse HEAD)")" true pnpm-lock.yaml
+
+# Rule 3: a specifier added without one removed isn't a moved range.
+workspace_fixture lockfile-unpaired
+sed -i.bak 's/^\( *specifier: workspace:.*\)$/\1\
+\1/' pnpm-lock.yaml
+rm pnpm-lock.yaml.bak
+commit "a second specifier"
+check lockfile-unpaired push "$(push_event "$start" "$(git rev-parse HEAD)")" true pnpm-lock.yaml
+
+# Rule 3: a workspace range that leaves the workspace isn't release-only. Only
+# package.json changes, so the lockfile can't decide.
+workspace_fixture range-to-registry
+jq --tab '.version = "1.0.1" | .dependencies.a = "^1.1.0"' packages/b/package.json > package.tmp
+mv package.tmp packages/b/package.json
+commit "b takes a from the registry"
+check range-to-registry push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/b/package.json
+
+# Rule 3: a new dependency isn't release-only, even on the workspace.
+workspace_fixture added-dependency
+jq --tab '.version = "1.0.1" | .dependencies.c = "workspace:^1.0.0"' packages/b/package.json > package.tmp
+mv package.tmp packages/b/package.json
+commit "b adds a dependency"
+check added-dependency push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/b/package.json
+
+# Rule 3: a field outside the dependencies isn't release-only.
+workspace_fixture other-field
+bump_b 1.0.1 workspace:^1.1.0
+jq --tab '.description = "b"' packages/b/package.json > package.tmp
+mv package.tmp packages/b/package.json
+commit "a release and a description"
+check other-field push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/b/package.json
+
 # Rule 5: a docs-only pull request matches none of the paths.
 fixture docs-only
 git switch -q -c docs
