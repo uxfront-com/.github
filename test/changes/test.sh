@@ -156,6 +156,8 @@ echo 'export const b = 2;' >> packages/a/index.js
 echo 'More.' >> docs/guide.md
 commit "source and docs"
 check source push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/a/index.js
+# `*` stays inside one directory, so `packages/*` doesn't reach packages/a/.
+PATHS='packages/*' check single-star push "$(push_event "$start" "$(git rev-parse HEAD)")" false
 
 # Rules 3 and 5: a file moved out of the paths still counts, by its old path,
 # even into a release path like .changeset/.

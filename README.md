@@ -203,13 +203,15 @@ jobs:
     # ...
 ```
 
-Check out with `fetch-depth: 0`, since the action compares two commits and reads both from the checkout. A shallow checkout doesn't have the base, so the action can't compare and the suite runs, with a warning. Gate on `!= 'false'` rather than `== 'true'`, so an empty output runs the suite instead of skipping it. Pin the full SHA with a `# main` comment, as for the release workflow. The action is read from here at run time, so this repository must stay public.
+Check out with `fetch-depth: 0`, since the action compares two commits and reads both from the checkout. A shallow checkout doesn't have the base, so the action can't compare and the suite runs, with a warning.
+
+Gate on `!= 'false'` rather than `== 'true'`, so an empty output runs the suite instead of skipping it. Pin the full SHA with a `# main` comment, as for the release workflow. The action is read from here at run time, so this repository must stay public.
 
 Keep in mind how a skipped job reports. GitHub counts a job skipped by `if:` as passing, even when a ruleset requires it, but a skipped matrix job reports once under its unexpanded name, so a required check for each leg waits for ever. A job that `needs:` a failed `changes` job is skipped too. So it's best to require one aggregate job, like `CI Success`, that stays in the repository's own workflow, `needs:` `changes` and every gated job, runs with `if: always()` and fails when any of them failed or was cancelled.
 
-| Input   | Default  | What it does                                                                                                                                                                                                                                          |
-| ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `paths` | required | The repository's source, one glob per line, like `packages/**`. `*` stays inside one directory and `**` crosses any number of them, as in GitHub's `paths` filter. A line without a wildcard also matches everything inside a directory of that name. |
+| Input   | Default  | What it does                                                                                                                                                                                                                                                                                                                                   |
+| ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paths` | required | The repository's source, one glob per line, like `packages/**`. `*` stays inside one directory and `**` crosses any number of them, as in GitHub's `paths` filter. A line without a wildcard also matches everything inside a directory of that name. A line starting with `!` isn't an exclusion: it's read as a path, so it matches nothing. |
 
 | Output   | Value                                                                                     |
 | -------- | ----------------------------------------------------------------------------------------- |
