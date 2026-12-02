@@ -16,6 +16,7 @@ GitHub applies these defaults because this repository is named `.github`. Read [
 | [`.github/workflows/release.yml`](.github/workflows/release.yml)       | Versions and publishes a repository's packages with Changesets and npm trusted publishing. Read [Release workflow](#release-workflow).                                                                                                                                                    |
 | [`.github/workflows/lighthouse.yml`](.github/workflows/lighthouse.yml) | Runs Lighthouse on a repository's site each night, and only when `main` has moved since the last audit. Read [Lighthouse workflow](#lighthouse-workflow).                                                                                                                                 |
 | [`.github/actions/setup/`](.github/actions/setup/)                     | Sets up pnpm and Node.js, restores the pnpm store and installs a repository's dependencies in one CI step. Read [Setup action](#setup-action).                                                                                                                                            |
+| [`.github/actions/changes/`](.github/actions/changes/)                 | Decides whether a change touches a repository's source, so its CI runs the build and test jobs only when it does. Read [Changes action](#changes-action).                                                                                                                                 |
 | [`.editorconfig`](.editorconfig)                                       | Sets the whitespace rules editors follow: tabs with no fixed width, so each reader picks their own, and two spaces for YAML. Also LF, UTF-8 and a final newline. It matches `@uxfront/oxfmt-config` 0.2 and later. EditorConfig has no `extends`, so each repository keeps an exact copy. |
 
 ## Vision
@@ -165,6 +166,69 @@ The install always runs `pnpm install --frozen-lockfile`, so a lockfile that doe
 The pnpm store is cached once a week, per runner OS and architecture and per filter. A job restores its own store when the lockfile matches, and otherwise the newest store from the same week, so pnpm downloads only the difference. Each week starts from a cold install, which keeps old packages from piling up in the store.
 
 `setup-test.yml` tests the action on each pull request that changes it. It copies the pnpm workspace in `test/setup/` to the repository root and calls the pull request's own copy three times: with no inputs, with a `filter` and with a `node-version`, each followed by a check of the Node.js and pnpm versions and the installed packages. Dependabot keeps the action's pins current, since `.github/dependabot.yml` covers `.github/actions/*`.
+
+## Changes action
+
+The changes action lets a repository's CI skip its build and test jobs when a change touches none of its source. Without it, every pull request pays for the whole suite, whatever it changes. Think of the "Version Packages" pull request, which only bumps `version` fields and rewrites changelogs, a pull request that only fixes a typo in the docs, or the push to `main` when either merges. The action keeps the rules for when the suite runs in one place, so they don't drift apart between repositories.
+
+A repository adds a `changes` job that calls it right after its own checkout, then gates each build or test job on its `source` output:
+
+```yaml
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source: ${{ steps.changes.outputs.source }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@<40-char SHA> # vX
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Changes
+        id: changes
+        uses: uxfront-com/.github/.github/actions/changes@<40-char SHA> # main
+        with:
+          paths: |
+            packages/**
+            pnpm-lock.yaml
+            .github/workflows/ci.yml
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.source != 'false'
+    # ...
+```
+
+Check out with `fetch-depth: 0`, since the action compares two commits and reads both from the checkout. A shallow checkout doesn't have the base, so the action can't compare and the suite runs, with a warning.
+
+Gate on `!= 'false'` rather than `== 'true'`, so an empty output runs the suite instead of skipping it. Pin the full SHA with a `# main` comment, as for the release workflow. The action is read from here at run time, so this repository must stay public.
+
+Keep in mind how a skipped job reports. GitHub counts a job skipped by `if:` as passing, even when a ruleset requires it, but a skipped matrix job reports once under its unexpanded name, so a required check for each leg waits for ever. A job that `needs:` a failed `changes` job is skipped too. So it's best to require one aggregate job, like `CI Success`, that stays in the repository's own workflow, `needs:` `changes` and every gated job, runs with `if: always()` and fails when any of them failed or was cancelled.
+
+| Input   | Default  | What it does                                                                                                                                                                                                                                                                                                                                   |
+| ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paths` | required | The repository's source, one glob per line, like `packages/**`. `*` stays inside one directory and `**` crosses any number of them, as in GitHub's `paths` filter. A line without a wildcard also matches everything inside a directory of that name. A line starting with `!` isn't an exclusion: it's read as a path, so it matches nothing. |
+
+| Output   | Value                                                                                     |
+| -------- | ----------------------------------------------------------------------------------------- |
+| `source` | `true` when the build suite runs, and `false` when the change touches none of its source. |
+
+The action applies these rules in order, and the first that fits decides:
+
+- **Manual and scheduled runs always run.** `workflow_dispatch`, `schedule` and any event the action doesn't know, like `release`, give `true`.
+- **The Version Packages pull request never runs.** A pull request from this repository's own `changeset-release/main` branch gives `false`, whatever it changes. A fork's branch of the same name doesn't count.
+- **Each event compares its own two commits.** A `pull_request` compares its head with its merge base, so changes that reached the base branch after the branch started don't count. A `merge_group` compares its head with its `base_sha`, and a `push` compares `after` with `before`.
+- **Release files alone don't run.** A change that touches only `.changeset/**`, `CHANGELOG.md` files and the top-level `version` of `package.json` files gives `false`. That's the Version Packages pull request's merge. A `package.json` change to anything else, like a dependency, doesn't count as release-only.
+- **Otherwise, source runs.** The output is `true` when a changed file matches `paths`, and `false` when none does. A moved file counts by both its old and its new path, so moving a file out of the source still runs the suite.
+- **Every error runs.** When the action can't decide, it gives `true` and writes a `::warning::` that says why. That covers a base commit missing from the checkout, a push that creates a branch, whose `before` is all zeros, a force push, whose `before` isn't an ancestor of `after`, an empty `paths` input or a glob Git rejects.
+
+The job's summary gives the decision, the reason and the files that matched, so a skipped run explains itself.
+
+`changes-test.yml` tests the action on each pull request that changes it. Its fixtures leg runs `test/changes/test.sh`, which builds a small Git repository for each rule above, writes the event payload GitHub would send and checks the output, the warning and the summary. It runs anywhere with bash, git and jq: `bash test/changes/test.sh`. Its action leg calls the pull request's own copy twice, with paths the pull request changes and with paths it doesn't, and checks for `true` and `false`.
 
 ## How defaults apply
 

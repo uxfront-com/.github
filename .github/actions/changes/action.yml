@@ -1,0 +1,28 @@
+name: Changes
+description: Decides whether a change touches a repository's source, so its CI runs the build suite only when it does.
+
+# The shared change check for every uxfront-com repository. A repository's `changes` job calls it
+# right after its own checkout, which must come first and fetch the history between the commits it
+# compares, like `fetch-depth: 0`. Pin the full SHA of a commit on this repository's main, with a
+# `# main` comment, never a branch or a tag. Callers read it from here, so this repository must
+# stay public. The rules are in changes.sh and the README.
+inputs:
+  paths:
+    description: The repository's source, one glob per line. `*` stays inside one directory, and `**` crosses any number of them.
+    required: true
+
+outputs:
+  source:
+    description: "`true` when the build suite runs, and `false` when the change touches no source. Gate jobs on `!= 'false'`."
+    value: ${{ steps.decide.outputs.source }}
+
+runs:
+  using: composite
+  steps:
+    # The paths come in through the environment, not the script text.
+    - name: Decide whether the build suite runs
+      id: decide
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+      run: bash "$GITHUB_ACTION_PATH/changes.sh"
