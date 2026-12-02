@@ -10,6 +10,10 @@ inputs:
   paths:
     description: The repository's source, one glob per line. `*` stays inside one directory, and `**` crosses any number of them.
     required: true
+  ignore:
+    description: Files inside `paths` that aren't source, one glob per line, with the same rules as `paths`. A changed file counts as source only when it matches `paths` and no `ignore` line. A line starting with `!` is read as a path, so it ignores nothing.
+    required: false
+    default: ""
 
 outputs:
   source:
@@ -19,10 +23,11 @@ outputs:
 runs:
   using: composite
   steps:
-    # The paths come in through the environment, not the script text.
+    # The globs come in through the environment, not the script text.
     - name: Decide whether the build suite runs
       id: decide
       shell: bash
       env:
         PATHS: ${{ inputs.paths }}
+        IGNORE: ${{ inputs.ignore }}
       run: bash "$GITHUB_ACTION_PATH/changes.sh"

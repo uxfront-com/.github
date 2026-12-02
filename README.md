@@ -209,13 +209,29 @@ Gate on `!= 'false'` rather than `== 'true'`, so an empty output runs the suite 
 
 Keep in mind how a skipped job reports. GitHub counts a job skipped by `if:` as passing, even when a ruleset requires it, but a skipped matrix job reports once under its unexpanded name, so a required check for each leg waits for ever. A job that `needs:` a failed `changes` job is skipped too. So it's best to require one aggregate job, like `CI Success`, that stays in the repository's own workflow, `needs:` `changes` and every gated job, runs with `if: always()` and fails when any of them failed or was cancelled.
 
-| Input   | Default  | What it does                                                                                                                                                                                                                                                                                                                                   |
-| ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `paths` | required | The repository's source, one glob per line, like `packages/**`. `*` stays inside one directory and `**` crosses any number of them, as in GitHub's `paths` filter. A line without a wildcard also matches everything inside a directory of that name. A line starting with `!` isn't an exclusion: it's read as a path, so it matches nothing. |
+| Input    | Default  | What it does                                                                                                                                                                                                                                                                                                                                                                    |
+| -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paths`  | required | The repository's source, one glob per line, like `packages/**`. `*` stays inside one directory and `**` crosses any number of them, as in GitHub's `paths` filter. A line without a wildcard also matches everything inside a directory of that name. A line starting with `!` isn't an exclusion: it's read as a path, so it matches nothing. Use `ignore` to leave files out. |
+| `ignore` | `''`     | Files inside `paths` that aren't source, one glob per line, like `docs/**/*.md`, with the same rules as `paths`. A changed file counts as source only when it matches `paths` and no `ignore` line. A line starting with `!` is read as a path too, so it ignores nothing.                                                                                                      |
 
 | Output   | Value                                                                                     |
 | -------- | ----------------------------------------------------------------------------------------- |
 | `source` | `true` when the build suite runs, and `false` when the change touches none of its source. |
+
+`ignore` lets a repository say "everything but these". We recommend it over listing each source folder in `paths`, since a folder added later then counts as source without anyone updating the list. For example, to run the suite on every change except one that touches only guides:
+
+```yaml
+- name: Changes
+  id: changes
+  uses: uxfront-com/.github/.github/actions/changes@<40-char SHA> # main
+  with:
+    paths: "**"
+    ignore: |
+      *.md
+      docs/**/*.md
+```
+
+Keep in mind that the action can't tell whether `ignore` is too wide. An `ignore` that covers everything in `paths` skips the suite on every change, with no warning.
 
 The action applies these rules in order, and the first that fits decides:
 
@@ -223,12 +239,12 @@ The action applies these rules in order, and the first that fits decides:
 - **The Version Packages pull request never runs.** A pull request from this repository's own `changeset-release/main` branch gives `false`, whatever it changes. A fork's branch of the same name doesn't count.
 - **Each event compares its own two commits.** A `pull_request` compares its head with its merge base, so changes that reached the base branch after the branch started don't count. A `merge_group` compares its head with its `base_sha`, and a `push` compares `after` with `before`.
 - **Release files alone don't run.** A change that touches only `.changeset/**`, `CHANGELOG.md` files, what a release changes in `package.json` files and the root `pnpm-lock.yaml` gives `false`. That's the Version Packages pull request's merge. In a `package.json`, a release changes the top-level `version` and the workspace ranges that changesets bumps with `updateInternalDependencies`: values in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies` that start with `workspace:` both before and after. In the lockfile, it changes only `specifier: workspace:` lines, each replacing one at the same indentation. Anything else, like a new dependency, a range that leaves the workspace, a resolved version or a new `package.json`, doesn't count as release-only.
-- **Otherwise, source runs.** The output is `true` when a changed file matches `paths`, and `false` when none does. A moved file counts by both its old and its new path, so moving a file out of the source still runs the suite.
-- **Every error runs.** When the action can't decide, it gives `true` and writes a `::warning::` that says why. That covers a base commit missing from the checkout, a push that creates a branch, whose `before` is all zeros, a force push, whose `before` isn't an ancestor of `after`, an empty `paths` input or a glob Git rejects.
+- **Otherwise, source runs.** The output is `true` when a changed file matches `paths` and no `ignore` glob, and `false` when none does. `ignore` applies only here, so the rules above still decide first: a release-only change gives `false` whatever `ignore` says. A moved file counts by both its old and its new path, so moving a file out of the source, or into an ignored folder, still runs the suite. With `ignore` set, the reason in the summary says so.
+- **Every error runs.** When the action can't decide, it gives `true` and writes a `::warning::` that says why. That covers a base commit missing from the checkout, a push that creates a branch, whose `before` is all zeros, a force push, whose `before` isn't an ancestor of `after`, an empty `paths` input or a glob Git rejects, where the warning names the input it's in.
 
 The job's summary gives the decision, the reason and the files that matched, so a skipped run explains itself.
 
-`changes-test.yml` tests the action on each pull request that changes it. Its fixtures leg runs `test/changes/test.sh`, which builds a small Git repository for each rule above, writes the event payload GitHub would send and checks the output, the warning and the summary. It runs anywhere with bash, git and jq: `bash test/changes/test.sh`. Its action leg calls the pull request's own copy twice, with paths the pull request changes and with paths it doesn't, and checks for `true` and `false`.
+`changes-test.yml` tests the action on each pull request that changes it. Its fixtures leg runs `test/changes/test.sh`, which builds a small Git repository for each rule above, writes the event payload GitHub would send and checks the output, the warning and the summary. It runs anywhere with bash, git and jq: `bash test/changes/test.sh`. Its action leg calls the pull request's own copy three times: with paths the pull request changes, with paths it doesn't, and with paths it changes that `ignore` drops. It checks for `true`, `false` and `false`.
 
 ## How defaults apply
 

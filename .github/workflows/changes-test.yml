@@ -1,7 +1,8 @@
 # Tests the shared changes action on each pull request that changes it. The
 # fixtures leg runs its script on the fixtures in test/changes/test.sh, one
 # per rule. The action leg calls this branch's own copy on this pull request,
-# once with paths it changes and once with paths it doesn't.
+# once with paths it changes, once with paths it doesn't, and once with paths
+# it changes that `ignore` drops.
 name: Changes self-test
 
 on:
@@ -57,12 +58,27 @@ jobs:
         with:
           paths: test/changes-fixture-that-does-not-exist/**
 
+      - name: Changes, with every path this pull request changes ignored
+        id: ignored
+        uses: ./.github/actions/changes
+        with:
+          paths: |
+            .github/actions/changes/**
+            .github/workflows/changes-test.yml
+            test/changes/**
+          ignore: |
+            .github/actions/changes/**
+            .github/workflows/changes-test.yml
+            test/changes/**
+
       - name: Check the outputs
         env:
           CHANGED: ${{ steps.changed.outputs.source }}
           UNCHANGED: ${{ steps.unchanged.outputs.source }}
+          IGNORED: ${{ steps.ignored.outputs.source }}
         run: |
           set -euo pipefail
           [ "$CHANGED" = true ] || { echo "::error::source is '$CHANGED' for paths this pull request changes, not true"; exit 1; }
           [ "$UNCHANGED" = false ] || { echo "::error::source is '$UNCHANGED' for paths this pull request doesn't change, not false"; exit 1; }
+          [ "$IGNORED" = false ] || { echo "::error::source is '$IGNORED' for paths this pull request changes that ignore drops, not false"; exit 1; }
           echo "The action leg passed."
