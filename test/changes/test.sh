@@ -3,7 +3,8 @@
 # repository, writes the event payload GitHub would send, runs
 # .github/actions/changes/changes.sh in it and checks the `source` output, the
 # warning and the step summary. It needs only bash, git and jq, so it runs the
-# same here and in changes-test.yml.
+# same here and in changes-test.yml. A case sets the action's inputs, PATHS and
+# IGNORE, in its environment.
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")/../.." && pwd)/.github/actions/changes/changes.sh"
@@ -13,6 +14,8 @@ trap 'rm -rf "$work"' EXIT
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.com
 export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# No case ignores anything unless it sets IGNORE.
+unset IGNORE
 
 REPO=uxfront-com/fixture
 FORK=someone/fixture
@@ -105,6 +108,22 @@ check() {
 	fi
 }
 
+# Fails a case whose summary doesn't hold a text, like the reason it gives.
+summary_has() {
+	if ! grep -qF -- "$2" "$work/out-$1/summary"; then
+		failures=$((failures + 1))
+		echo "not ok - $1: the summary doesn't hold '$2'"
+	fi
+}
+
+# Fails a case whose summary holds a text, like a file it must not list.
+summary_lacks() {
+	if grep -qF -- "$2" "$work/out-$1/summary"; then
+		failures=$((failures + 1))
+		echo "not ok - $1: the summary holds '$2'"
+	fi
+}
+
 # Rule 2: these events always run the build suite.
 fixture dispatch
 check workflow_dispatch workflow_dispatch '{}' true
@@ -129,6 +148,8 @@ printf '# fixture\n\n## 1.1.0\n' > CHANGELOG.md
 git rm -q .changeset/brave-fox.md
 commit "chore(release): version packages"
 check version-packages push "$(push_event "$start" "$(git rev-parse HEAD)")" false
+# The release rule decides before `ignore` can.
+IGNORE='docs/**' check ignore-release push "$(push_event "$start" "$(git rev-parse HEAD)")" false
 
 # Rule 3: a dependency bump beside a version bump isn't version-only.
 fixture dependency-bump
@@ -260,6 +281,38 @@ git mv packages/a/index.js .changeset/index.js
 commit "move a source file"
 check rename push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/a/index.js
 
+# Rule 5 with `ignore`: a file counts only when it matches `paths` and no
+# `ignore` glob, so `paths: **` with `ignore: docs/**` is everything but docs.
+fixture ignore
+git switch -q -c docs
+echo 'More.' >> docs/guide.md
+commit "docs"
+docs="$(git rev-parse HEAD)"
+PATHS='**' IGNORE='docs/**' check ignore-guides pull_request "$(pr_event "$start" "$docs" docs)" false
+summary_has ignore-guides "match \`paths\` and no \`ignore\` glob"
+# `*` stays inside one directory, so `*.md` doesn't reach docs/guide.md.
+PATHS='**' IGNORE='*.md' check ignore-star pull_request "$(pr_event "$start" "$docs" docs)" true docs/guide.md
+# A line starting with `!` is read as a path, so it ignores nothing.
+PATHS='**' IGNORE='!docs/**' check ignore-bang pull_request "$(pr_event "$start" "$docs" docs)" true docs/guide.md
+# Blank lines and surrounding spaces are dropped, and the summary lists only
+# the files that count as source.
+echo 'export const b = 2;' >> packages/a/index.js
+commit "source"
+PATHS='**' IGNORE=$'\n  docs/**  \n' check ignore-mixed pull_request "$(pr_event "$start" "$(git rev-parse HEAD)" docs)" true packages/a/index.js
+summary_lacks ignore-mixed docs/guide.md
+# A file in a folder no list names yet counts.
+before="$(git rev-parse HEAD)"
+mkdir -p tools
+echo 'export const t = 1;' > tools/index.js
+commit "a new top-level folder"
+PATHS='**' IGNORE='docs/**' check ignore-new-folder push "$(push_event "$before" "$(git rev-parse HEAD)")" true tools/index.js
+
+# A source file moved into an ignored folder counts, by its old path.
+fixture ignore-rename
+git mv packages/a/index.js docs/index.js
+commit "move a source file into docs"
+PATHS='**' IGNORE='docs/**' check ignore-rename push "$(push_event "$start" "$(git rev-parse HEAD)")" true packages/a/index.js
+
 # Rule 4: a pull request diffs against its merge base, so source changes that
 # reached main after the branch started don't count.
 fixture merge-base
@@ -302,6 +355,8 @@ check no-payload-sha merge_group '{"merge_group": {}}' true warn
 check bad-payload pull_request '{"pull_request": "not an object"}' true warn
 check not-json push 'not json' true warn
 PATHS='../outside/**' check bad-pathspec push "$(push_event "$start" "$head")" true warn
+IGNORE='../outside/**' check bad-ignore push "$(push_event "$start" "$head")" true warn
+summary_has bad-ignore "Git rejected the \`ignore\` input."
 
 fixture force-push
 echo 'export const b = 2;' >> packages/a/index.js
@@ -313,6 +368,9 @@ commit "docs"
 check force-push push "$(push_event "$dropped" "$(git rev-parse HEAD)")" true warn
 
 PATHS='' check empty-paths push "$(push_event "$start" "$(git rev-parse HEAD)")" true warn
+# Exclusions alone would mean everything but them, so an empty `paths` still
+# fails open when `ignore` is set.
+PATHS='' IGNORE='docs/**' check empty-paths-ignore push "$(push_event "$start" "$(git rev-parse HEAD)")" true warn
 
 if [ "$failures" -gt 0 ]; then
 	echo "::error::$failures changes fixture(s) failed."

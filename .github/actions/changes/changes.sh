@@ -4,6 +4,7 @@
 # unchanged outside Actions, as test/changes/test.sh runs it:
 #
 # - PATHS: the caller's globs, one per line.
+# - IGNORE: the globs, one per line, of files inside PATHS that aren't source.
 # - GITHUB_EVENT_NAME and GITHUB_EVENT_PATH: the event and its payload.
 # - GITHUB_OUTPUT and GITHUB_STEP_SUMMARY: where the decision goes.
 #
@@ -111,16 +112,31 @@ if ! jq -e 'type == "object"' "$GITHUB_EVENT_PATH" > /dev/null 2>&1; then
 	fail_open "The event payload at \$GITHUB_EVENT_PATH isn't a JSON object."
 fi
 
+# Prints each line of an input without its surrounding spaces, skipping blank
+# lines.
+input_lines() {
+	local line
+	while IFS= read -r line; do
+		line="${line#"${line%%[![:space:]]*}"}"
+		line="${line%"${line##*[![:space:]]}"}"
+		if [ -n "$line" ]; then
+			printf '%s\n' "$line"
+		fi
+	done <<< "$1"
+}
+
 # Each line of `paths` becomes a Git glob pathspec: `*` stays inside one
 # directory, and `**` crosses any number of them, as in GitHub's `paths` filter.
+# Each line of `ignore` becomes the same glob, as an exclusion, which drops the
+# files it matches from what the `paths` pathspecs match.
 pathspecs=()
 while IFS= read -r line; do
-	line="${line#"${line%%[![:space:]]*}"}"
-	line="${line%"${line##*[![:space:]]}"}"
-	if [ -n "$line" ]; then
-		pathspecs+=(":(glob)$line")
-	fi
-done <<< "${PATHS:-}"
+	pathspecs+=(":(glob)$line")
+done < <(input_lines "${PATHS:-}")
+excludes=()
+while IFS= read -r line; do
+	excludes+=(":(exclude,glob)$line")
+done < <(input_lines "${IGNORE:-}")
 if [ ${#pathspecs[@]} -eq 0 ]; then
 	fail_open "The \`paths\` input is empty, so nothing counts as source."
 fi
@@ -205,14 +221,24 @@ if [ "$release_only" = true ]; then
 	finish false "$compared: it changes only changesets, changelogs, package.json versions and workspace ranges, and the lockfile's workspace specifiers, like a Version Packages pull request or its merge."
 fi
 
+matching="match \`paths\`"
+if [ ${#excludes[@]} -gt 0 ]; then
+	# Exclusions alone mean everything but them, so this only checks that Git
+	# takes them, to name the input it rejects.
+	if ! changed_files -- "${excludes[@]}" > /dev/null; then
+		fail_open "Git rejected the \`ignore\` input. Each line must be a glob inside the repository."
+	fi
+	pathspecs+=("${excludes[@]}")
+	matching="$matching and no \`ignore\` glob"
+fi
 if ! source_files="$(changed_files -- "${pathspecs[@]}")"; then
 	fail_open "Git rejected the \`paths\` input. Each line must be a glob inside the repository."
 fi
 total="$(wc -l <<< "$changed" | tr -d ' ')"
 if [ -z "$source_files" ]; then
-	finish false "$compared: none of the $total changed file(s) match \`paths\`."
+	finish false "$compared: none of the $total changed file(s) $matching."
 fi
 while IFS= read -r file; do
 	matched+=("$file")
 done <<< "$source_files"
-finish true "$compared: ${#matched[@]} of the $total changed file(s) match \`paths\`."
+finish true "$compared: ${#matched[@]} of the $total changed file(s) $matching."
