@@ -16,7 +16,7 @@ We'll look at:
 
 | Project         | Role             | Answers                                                          | Site                                             | Repository                                                                      |
 | --------------- | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------- |
-| UXFront         | The organisation | How do the projects fit together, and what do they share?        | [uxfront.com](https://uxfront.com)               | [`uxfront-com`](https://github.com/uxfront-com)                                 |
+| UXFront         | The organization | How do the projects fit together, and what do they share?        | [uxfront.com](https://uxfront.com)               | [`uxfront-com`](https://github.com/uxfront-com)                                 |
 | Open Components | The standard     | What must a component do, and why?                               | [opencomponents.dev](https://opencomponents.dev) | [`uxfront-com/open-components`](https://github.com/uxfront-com/open-components) |
 | Unframework     | The compiler     | How does one component work in every framework?                  | [unframework.dev](https://unframework.dev)       | [`uxfront-com/unframework`](https://github.com/uxfront-com/unframework)         |
 | Styleframe      | The styles       | How does a component look, and how do you change its look?       | [styleframe.dev](https://styleframe.dev)         | [`uxfront-com/styleframe`](https://github.com/uxfront-com/styleframe)           |
@@ -30,7 +30,7 @@ Let's start with what each project is for. Read them from the top down: the stan
 
 ### UXFront
 
-UXFront is the organisation the projects belong to. It owns the picture you're reading now, and the tools the projects share:
+UXFront is the organization the projects belong to. It owns the picture you're reading now, and the tools the projects share:
 
 - **The site kit.** The `@uxfront/*` packages on npm, like `@uxfront/layer-docs` and `@uxfront/scene`, are what the Open Components, Unframework, Styleframe and Inkline sites are built on. Each site installs them from npm, so the sites look and work alike.
 - **The shared configs.** `@uxfront/oxlint-config`, `@uxfront/oxfmt-config` and `@uxfront/typescript-config` keep the repositories' code in one style.
@@ -50,17 +50,17 @@ The standard stays apart from any one implementation, so it says what a componen
 
 Unframework is the compiler. You write a component once, as a `.uf.tsx` file, and it compiles to native React, Vue, Svelte, Angular, Solid, Qwik and Astro code, with no runtime of its own. That's how one component works in every framework without being rewritten for each one.
 
-Unframework also runs your examples. `unframework preview` shows each example in every framework side by side, and `unframework preview build` writes the same preview as a static site you can deploy. Every example in that site has a URL of its own, `embed.html?example=<id>&target=<target>`, which any page can put in an `<iframe>`. That URL and the two messages it sends and takes, for its colour mode and its height, are [the embed contract](https://unframework.dev/docs/tooling/preview#embed-an-example), and Unframework's docs are where it's defined.
+Unframework also runs your examples. `unframework preview` shows each example in every framework side by side, and `unframework preview build` writes the same preview as a static site you can deploy. Every example in that site has a URL of its own, `embed.html?example=<id>&target=<target>`, which any page can put in an `<iframe>`. That URL and the two messages it sends and takes, for its color mode and its height, are [the embed contract](https://unframework.dev/docs/tooling/preview#embed-an-example), and Unframework's docs are where it's defined.
 
 Unframework ships no design system and no styling engine of its own. It compiles whatever component you give it, so all compiler work happens here, never in a library that uses it.
 
 ### Styleframe
 
-Styleframe is the styles layer. It gives you the means to style a design system, rather than a design system of its own: design tokens, themes, utilities, modifiers and `recipe()`, written in TypeScript and compiled to CSS. A **recipe** is a component's styles and the options that change them, like the Button's colours, variants and sizes, and `recipe()` is how you write one.
+Styleframe is the styles layer. It gives you the means to style a design system, rather than a design system of its own: design tokens, themes, utilities, modifiers and `recipe()`, written in TypeScript and compiled to CSS. A **recipe** is a component's styles and the options that change them, like the Button's colors, variants and sizes, and `recipe()` is how you write one.
 
 Anything that names a component belongs to Inkline, so the Button's recipe and every other component recipe belong in Inkline, in a theme package of its own, `@inkline/theme`. That's where they ship today: `@styleframe/theme` 4.0.0 moved them there, with the same names and options.
 
-A recipe follows the stylesheet rules of its component's standard, like styling each state from the attribute that exposes it. Behaviour, like keyboard handling, stays with the component.
+A recipe follows the stylesheet rules of its component's standard, like styling each state from the attribute that exposes it. Behavior, like keyboard handling, stays with the component.
 
 ### Inkline
 
@@ -98,12 +98,12 @@ Next, let's look at the docs. The Open Components, Styleframe and Inkline sites 
 
 Here's what each site keeps, with the Button as the example:
 
-| Site            | Its readers want to know                          | It keeps                                                                                                                                                         | It links to                                                                                  |
-| --------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Open Components | What a button must do, and why                    | The rules for each layer, the checklist, the contract, the anatomy, the reasons and the sources                                                                  | Inkline, as a library built to follow the standard                                           |
-| Styleframe      | How to write the styles of a design system        | Tokens, themes, utilities and modifiers, and how to write a recipe with `recipe()`                                                                               | Inkline, for the component recipes, like the Button's                                        |
-| Inkline         | How to use Inkline's button, and how it looks     | Installing it, its props, slots and events, its use in each framework, and the Button's recipe: its colours, variants and sizes, how to customise it and its API | Open Components, for the rules, and Styleframe, for the tokens, theming and how recipes work |
-| Unframework     | How to write a component that compiles everywhere | The `.uf.tsx` language, the targets, the preview and the embed contract                                                                                          | Nothing on any one component: it documents the compiler, not a design system                 |
+| Site            | Its readers want to know                          | It keeps                                                                                                                                                        | It links to                                                                                  |
+| --------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Open Components | What a button must do, and why                    | The rules for each layer, the checklist, the contract, the anatomy, the reasons and the sources                                                                 | Inkline, as a library built to follow the standard                                           |
+| Styleframe      | How to write the styles of a design system        | Tokens, themes, utilities and modifiers, and how to write a recipe with `recipe()`                                                                              | Inkline, for the component recipes, like the Button's                                        |
+| Inkline         | How to use Inkline's button, and how it looks     | Installing it, its props, slots and events, its use in each framework, and the Button's recipe: its colors, variants and sizes, how to customize it and its API | Open Components, for the rules, and Styleframe, for the tokens, theming and how recipes work |
+| Unframework     | How to write a component that compiles everywhere | The `.uf.tsx` language, the targets, the preview and the embed contract                                                                                         | Nothing on any one component: it documents the compiler, not a design system                 |
 
 A fact lives on the site whose question it answers. Every other site that needs it says so in a sentence and links to it.
 
@@ -111,7 +111,7 @@ A fact lives on the site whose question it answers. Every other site that needs 
 
 Some things are worth saying on more than one site. We repeat these:
 
-- **A one-sentence summary, with its link.** A reader of Inkline's Button recipe page should know that the recipe follows the Open Components Button's stylesheet rules, and that behaviour stays with the component. One sentence tells them, and the link takes them to the rules.
+- **A one-sentence summary, with its link.** A reader of Inkline's Button recipe page should know that the recipe follows the Open Components Button's stylesheet rules, and that behavior stays with the component. One sentence tells them, and the link takes them to the rules.
 - **A fact that changes what this reader does.** If a recipe styles a state from an attribute, a reader building their own button needs to know they have to set that attribute. Say so on the recipe's page, in the recipe's terms.
 - **The live example.** Each site shows the same Inkline example through its embed, which costs nothing to repeat: it's one source, so it can't drift.
 
@@ -135,7 +135,7 @@ Every live example comes from Inkline's preview, so what you see on any site is 
 ></iframe>
 ```
 
-The id is the example's path in Inkline's `ui/components` package without `.example.uf.tsx`, and `target` is one of Inkline's frameworks. The page frames it in its own colour mode and follows the frame's height. Each site keeps the preview's address in one constant, `INKLINE_PREVIEW_ORIGIN`, so moving the preview changes one line per site, and neither site depends on an Inkline package.
+The id is the example's path in Inkline's `ui/components` package without `.example.uf.tsx`, and `target` is one of Inkline's frameworks. The page frames it in its own color mode and follows the frame's height. Each site keeps the preview's address in one constant, `INKLINE_PREVIEW_ORIGIN`, so moving the preview changes one line per site, and neither site depends on an Inkline package.
 
 ## Working by it
 

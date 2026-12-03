@@ -1,6 +1,6 @@
 # uxfront-com/.github
 
-This repository holds the public defaults for every repository in the uxfront-com organisation. It gives each repository a security policy, a code of conduct, a contributing guide and issue and pull request templates, unless the repository has its own. It's also the one place that says which repository takes which file from here, and it holds the [vision](#vision) of how the UXFront projects connect.
+This repository holds the public defaults for every repository in the uxfront-com organization. It gives each repository a security policy, a code of conduct, a contributing guide and issue and pull request templates, unless the repository has its own. It's also the one place that says which repository takes which file from here, and it holds the [vision](#vision) of how the UXFront projects connect.
 
 GitHub applies these defaults because this repository is named `.github`. Read [GitHub's guide to default community health files](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) for the full rules.
 
@@ -127,7 +127,7 @@ The `Changes` job decides whether the `Audit` job runs, and writes its decision 
 
 - **A scheduled run audits only when the branch moved.** It looks back through the workflow's completed runs on the same branch, newest first, for the last one whose `Audit` job passed, failed or timed out. When the branch is still at that run's commit, it skips the audit and the run stays green.
 - **Every other run audits.** A manual run from the **Actions** tab, or a pull request run, always audits.
-- **A skipped or cancelled audit doesn't count**, so a cancelled audit runs again the next night.
+- **A skipped or canceled audit doesn't count**, so a canceled audit runs again the next night.
 - **A failed lookup fails the run.** When the history can't be read, like without `actions: read`, the run goes red instead of skipping.
 
 The check looks back at most 100 completed runs, so after 100 skipped nights in a row it audits the same commit again. GitHub can delay or drop a scheduled run when it's busy, and the next night catches up, since the check compares against the last audit rather than the last night.
@@ -207,7 +207,7 @@ Check out with `fetch-depth: 0`, since the action compares two commits and reads
 
 Gate on `!= 'false'` rather than `== 'true'`, so an empty output runs the suite instead of skipping it. Pin the full SHA with a `# main` comment, as for the release workflow. The action is read from here at run time, so this repository must stay public.
 
-Keep in mind how a skipped job reports. GitHub counts a job skipped by `if:` as passing, even when a ruleset requires it, but a skipped matrix job reports once under its unexpanded name, so a required check for each leg waits for ever. A job that `needs:` a failed `changes` job is skipped too. So it's best to require one aggregate job, like `CI Success`, that stays in the repository's own workflow, `needs:` `changes` and every gated job, runs with `if: always()` and fails when any of them failed or was cancelled.
+Keep in mind how a skipped job reports. GitHub counts a job skipped by `if:` as passing, even when a ruleset requires it, but a skipped matrix job reports once under its unexpanded name, so a required check for each leg waits for ever. A job that `needs:` a failed `changes` job is skipped too. So it's best to require one aggregate job, like `CI Success`, that stays in the repository's own workflow, `needs:` `changes` and every gated job, runs with `if: always()` and fails when any of them failed or was canceled.
 
 | Input    | Default  | What it does                                                                                                                                                                                                                                                                                                                                                                    |
 | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -267,4 +267,4 @@ This table is as of this README's last update. "Default" means the file comes fr
 | Open Components | default         | own             | own                | own             | own                   |
 | Testlane        | default         | default         | default            | default         | default               |
 
-Every other repository in the organisation gets each default it has no file of its own for.
+Every other repository in the organization gets each default it has no file of its own for.
