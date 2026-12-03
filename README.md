@@ -23,6 +23,8 @@ GitHub applies these defaults because this repository is named `.github`. Read [
 
 [`VISION.md`](VISION.md) says how UXFront, Open Components, Unframework, Styleframe and Inkline fit together: the question each project answers, the order a component travels through them and what each project's docs keep, link to and embed. It lives here so that every project's README and agent guide can link to one public copy. GitHub doesn't apply it to other repositories, since it isn't a community health file.
 
+[`DOCS.md`](DOCS.md) gives every project's docs one structure: the page types and the outline of each, one name for each section the projects share and the sections we've retired. It sits beside the vision for the same reason, so each project's writing guide can link to one public copy.
+
 ## Release workflow
 
 The release workflow lets a repository version and publish its packages to npm without an npm token. On a push to `main`, it opens or updates the "Version Packages" pull request while changesets are pending. Once that pull request merges, it builds, packs and publishes the new versions, then tags them and creates GitHub releases. Only its `publish` job gets `id-token: write`, the permission npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) needs, so the build never runs next to the publish credential.

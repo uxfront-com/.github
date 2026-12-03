@@ -92,7 +92,7 @@ The solid arrows are what each layer builds on. The dotted ones are the only way
 
 ## How the docs connect
 
-Next, let's look at the docs. The Open Components, Styleframe and Inkline sites all document the same components, so they'd drift apart quickly if each kept its own copy of everything. Instead, each site keeps what its readers came for, links to the site that owns the rest and embeds the live example rather than copying it.
+Next, let's look at the docs. The Open Components, Styleframe and Inkline sites all document the same components, so they'd drift apart quickly if each kept its own copy of everything. Instead, each site keeps what its readers came for, links to the site that owns the rest and embeds the live example rather than copying it. [`DOCS.md`](DOCS.md) sets out one structure for every site's pages: the page types, and the sections each one has, in order.
 
 ### What each site keeps
 
