@@ -77,6 +77,10 @@ on:
         description: Whether to pack and publish. With false, the workflow only opens or updates the "Version Packages" PR.
         type: boolean
         default: true
+      runs-on:
+        description: The runner label for every job except `publish`, which npm trusted publishing keeps on a GitHub-hosted runner.
+        type: string
+        default: ubuntu-latest
 
 permissions: {}
 
@@ -88,7 +92,7 @@ jobs:
   select-mode:
     name: Select mode
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -124,7 +128,7 @@ jobs:
     name: Version packages
     needs: select-mode
     if: needs.select-mode.outputs.mode == 'version'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
       contents: write # the version commit on the release branch
@@ -165,7 +169,7 @@ jobs:
     name: Pack packages
     needs: select-mode
     if: inputs.publish && needs.select-mode.outputs.mode == 'publish'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -209,6 +213,8 @@ jobs:
     name: Publish to npm
     needs: pack
     if: inputs.publish
+    # Not `inputs.runs-on`: npm trusted publishing and provenance accept only
+    # GitHub-hosted runners, and a self-hosted runner fails the OIDC exchange.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
