@@ -65,6 +65,18 @@ on:
         description: The command that versions packages. Empty runs `changeset version`.
         type: string
         default: ""
+      main-package:
+        description: The package that gets at least a minor in every release. Empty turns the rule off.
+        type: string
+        default: ""
+      main-package-ignore:
+        description: Public packages that don't count toward the main package's bump, one name per line.
+        type: string
+        default: ""
+      main-package-zero-major-as-minor:
+        description: Whether a major in another package gives the main package a minor while it's at 0.x.
+        type: boolean
+        default: false
       commit-message:
         description: The commit message of the "Version Packages" PR.
         type: string
@@ -150,6 +162,34 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # The next three steps run only when the caller names its main package.
+      # The action comes from this file's own repository and commit, so the
+      # caller's one pin covers both. `job.workflow_*` names them, where
+      # `github.*` names the caller's. If they were ever empty, the action
+      # would be missing and the job would fail, before anything is released.
+      - name: Fetch the main-package action
+        if: inputs.main-package != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .main-package-action
+          sparse-checkout: .github/actions/main-package
+          persist-credentials: false
+
+      - name: Give the main package at least a minor
+        if: inputs.main-package != ''
+        uses: ./.main-package-action/.github/actions/main-package
+        with:
+          package: ${{ inputs.main-package }}
+          ignore: ${{ inputs.main-package-ignore }}
+          zero-major-as-minor: ${{ inputs.main-package-zero-major-as-minor }}
+
+      # changesets/action commits whatever it finds in the checkout.
+      - name: Remove the main-package action
+        if: inputs.main-package != ''
+        run: rm -rf .main-package-action
 
       - name: Open or update the "Version Packages" PR
         uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2

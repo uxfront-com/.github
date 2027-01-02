@@ -1,0 +1,32 @@
+name: Main package
+description: Gives a repository's main package at least a minor in every release, by adding a changeset when the pending ones give it less.
+
+# The shared main-package rule for every uxfront-com repository. A job calls it after it installs
+# the dependencies, since the script uses the repository's own @changesets/cli, and right before
+# changesets/action, which uses the changeset up. Pin the full SHA of a commit on this repository's
+# main, with a `# main` comment, never a branch or a tag. Callers read it from here, so this
+# repository must stay public. The rules are in main-package.mjs and the README.
+inputs:
+  package:
+    description: The main package's name.
+    required: true
+  ignore:
+    description: Public packages that don't count, one name per line. A release of only these packages doesn't bump the main one.
+    required: false
+    default: ""
+  zero-major-as-minor:
+    description: With `true`, a major in another package gives the main package a minor while it's at 0.x.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # The inputs come in through the environment, not the script text.
+    - name: Give the main package at least a minor
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        IGNORE: ${{ inputs.ignore }}
+        ZERO_MAJOR_AS_MINOR: ${{ inputs.zero-major-as-minor }}
+      run: node "$GITHUB_ACTION_PATH/main-package.mjs"
