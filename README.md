@@ -17,6 +17,7 @@ GitHub applies these defaults because this repository is named `.github`. Read [
 | [`.github/workflows/lighthouse.yml`](.github/workflows/lighthouse.yml) | Runs Lighthouse on a repository's site each night, and only when `main` has moved since the last audit. Read [Lighthouse workflow](#lighthouse-workflow).                                                                                                                                 |
 | [`.github/actions/setup/`](.github/actions/setup/)                     | Sets up pnpm and Node.js, restores the pnpm store and installs a repository's dependencies in one CI step. Read [Setup action](#setup-action).                                                                                                                                            |
 | [`.github/actions/changes/`](.github/actions/changes/)                 | Decides whether a change touches a repository's source, so its CI runs the build and test jobs only when it does. Read [Changes action](#changes-action).                                                                                                                                 |
+| [`.github/actions/main-package/`](.github/actions/main-package/)       | Gives a repository's main package at least a minor in every release, by adding a changeset when the pending ones give it less. Read [Main package action](#main-package-action).                                                                                                          |
 | [`.editorconfig`](.editorconfig)                                       | Sets the whitespace rules editors follow: tabs with no fixed width, so each reader picks their own, and two spaces for YAML. Also LF, UTF-8 and a final newline. It matches `@uxfront/oxfmt-config` 0.2 and later. EditorConfig has no `extends`, so each repository keeps an exact copy. |
 
 ## Vision
@@ -54,16 +55,19 @@ jobs:
 
 The calling job must grant all three permissions, since a called workflow can only lower the permissions it gets, and npm needs `id-token: write` in both workflows. Keep `concurrency` in the caller too: a called workflow that uses the caller's group waits on itself.
 
-| Input               | Type    | Default                            | What it does                                                                                                |
-| ------------------- | ------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `build`             | string  | required                           | The command that builds the packages, like `pnpm turbo run build --filter='./packages/*'`.                  |
-| `node-version`      | string  | `''`                               | The Node.js version. When set, it wins over `node-version-file`.                                            |
-| `node-version-file` | string  | `.node-version`                    | The file to read the Node.js version from when `node-version` is empty.                                     |
-| `pnpm-version`      | string  | `''`                               | The pnpm version. Empty reads `packageManager` from `package.json`, and setting both fails the job.         |
-| `version-script`    | string  | `''`                               | The command that versions packages. Empty runs `changeset version`.                                         |
-| `commit-message`    | string  | `chore(release): version packages` | The commit message of the "Version Packages" pull request.                                                  |
-| `pr-title`          | string  | `chore(release): version packages` | The title of the "Version Packages" pull request.                                                           |
-| `publish`           | boolean | `true`                             | With `false`, the workflow only opens or updates the "Version Packages" pull request and publishes nothing. |
+| Input                              | Type    | Default                            | What it does                                                                                                                     |
+| ---------------------------------- | ------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `build`                            | string  | required                           | The command that builds the packages, like `pnpm turbo run build --filter='./packages/*'`.                                       |
+| `node-version`                     | string  | `''`                               | The Node.js version. When set, it wins over `node-version-file`.                                                                 |
+| `node-version-file`                | string  | `.node-version`                    | The file to read the Node.js version from when `node-version` is empty.                                                          |
+| `pnpm-version`                     | string  | `''`                               | The pnpm version. Empty reads `packageManager` from `package.json`, and setting both fails the job.                              |
+| `version-script`                   | string  | `''`                               | The command that versions packages. Empty runs `changeset version`.                                                              |
+| `main-package`                     | string  | `''`                               | The package that gets at least a minor in every release, by the [main package action](#main-package-action). Empty turns it off. |
+| `main-package-ignore`              | string  | `''`                               | The public packages that don't count toward the main package's bump, one name per line.                                          |
+| `main-package-zero-major-as-minor` | boolean | `false`                            | With `true`, a major in another package gives the main package a minor while it's at 0.x.                                        |
+| `commit-message`                   | string  | `chore(release): version packages` | The commit message of the "Version Packages" pull request.                                                                       |
+| `pr-title`                         | string  | `chore(release): version packages` | The title of the "Version Packages" pull request.                                                                                |
+| `publish`                          | boolean | `true`                             | With `false`, the workflow only opens or updates the "Version Packages" pull request and publishes nothing.                      |
 
 Two rules keep releases working:
 
@@ -247,6 +251,60 @@ The action applies these rules in order, and the first that fits decides:
 The job's summary gives the decision, the reason and the files that matched, so a skipped run explains itself.
 
 `changes-test.yml` tests the action on each pull request that changes it. Its fixtures leg runs `test/changes/test.sh`, which builds a small Git repository for each rule above, writes the event payload GitHub would send and checks the output, the warning and the summary. It runs anywhere with bash, git and jq: `bash test/changes/test.sh`. Its action leg calls the pull request's own copy three times: with paths the pull request changes, with paths it doesn't, and with paths it changes that `ignore` drops. It checks for `true`, `false` and `false`.
+
+## Main package action
+
+The main package action gives a repository's main package at least a minor in every release, so its version moves each time the product does. It looks at the pending changesets, and when they give the main package less than it needs, it adds one more, `.changeset/main-package.md`. `changeset version` then uses that changeset up like any other, so no extra file is ever committed.
+
+With the [release workflow](#release-workflow), name the main package and nothing else changes:
+
+```yaml
+uses: uxfront-com/.github/.github/workflows/release.yml@<40-char SHA> # main
+with:
+  build: <the repository's build command>
+  main-package: <the main package>
+```
+
+The workflow runs the action from the same commit as itself, so one pin covers both. A repository that calls `changesets/action` itself adds the action as a step, after it installs the dependencies and before `changesets/action`:
+
+```yaml
+- name: Install dependencies
+  run: pnpm install --frozen-lockfile
+
+- name: Give the main package at least a minor
+  uses: uxfront-com/.github/.github/actions/main-package@<40-char SHA> # main
+  with:
+    package: <the main package>
+
+- name: Version or publish
+  uses: changesets/action@<40-char SHA>
+```
+
+Pin the full SHA with a `# main` comment, as for the release workflow. The repository needs `@changesets/cli` 3 in its root `package.json`, since the action reads packages and changesets through it.
+
+| Input                 | Release workflow input             | Default  | What it does                                                                                                       |
+| --------------------- | ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `package`             | `main-package`                     | required | The main package's name. In the release workflow it's optional, and empty turns the rule off.                      |
+| `ignore`              | `main-package-ignore`              | `''`     | The public packages that don't count, one name per line. A release of only these doesn't bump the main package.    |
+| `zero-major-as-minor` | `main-package-zero-major-as-minor` | `false`  | With `true`, a major in another package gives the main package a minor while it's at 0.x, and a major from 1.0 on. |
+
+These rules decide the bump:
+
+- **Only a release of a public package counts.** A `none` bump, a private package and a package that `.changeset/config.json` ignores never count. Neither does a package in `ignore`. With nothing left that counts, the action adds nothing.
+- **The main package gets a minor, or a major when a package that counts gets one.** Its own changesets count too, so a patch to the main package becomes a minor.
+- **A bump that's already enough stays.** When a pending changeset gives the main package as much or more, the action adds nothing. A major you write by hand still takes a 0.x package to 1.0.0, whatever `zero-major-as-minor` says.
+- **The changelog entry names what changed.** It reads ``Packages changed in this release: `a`, `b`.`` in every repository, and includes the public packages in `ignore`, since they changed too.
+
+Never name a changeset of your own `main-package.md`: the action treats that file as its own, so it skips it and can overwrite it.
+
+A wrong setting stops the release with an error that names the value, since a typo would otherwise turn the rule off with no sign. That covers a `package` or an `ignore` line that matches no public package, the main package in `ignore`, a `zero-major-as-minor` that's neither `true` nor `false`, an invalid `.changeset/config.json` and a missing `@changesets/cli`.
+
+`main-package-test.yml` tests the action on each pull request that changes it or the release workflow. Its rules leg builds a small workspace for each rule above, runs the action's script and then the real `changeset version`, and compares the versions. Its action leg calls the pull request's own copy and checks the changeset it writes. To run the rules on your machine:
+
+```bash
+pnpm -C test/main-package install --frozen-lockfile
+node --test test/main-package/main-package.test.mjs
+```
 
 ## How defaults apply
 

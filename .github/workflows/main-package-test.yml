@@ -1,0 +1,102 @@
+# Tests the shared main-package action on each pull request that changes it or
+# the release workflow that calls it. The rules leg runs the script, then the
+# real `changeset version`, on the small workspaces in
+# test/main-package/main-package.test.mjs. The action leg calls this branch's
+# own copy on a small workspace at the root, and checks the changeset it writes.
+name: Main package self-test
+
+on:
+  pull_request:
+    paths:
+      - .github/actions/main-package/**
+      - .github/workflows/main-package-test.yml
+      - .github/workflows/release.yml
+      - test/main-package/**
+
+permissions: {}
+
+jobs:
+  rules:
+    name: Main package self-test (rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: test/main-package/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: pnpm -C test/main-package install --frozen-lockfile
+
+      - name: Run the tests
+        run: node --test test/main-package/main-package.test.mjs
+
+  action:
+    name: Main package self-test (action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: test/main-package/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # A 0.x main package, and a pending major for another package.
+      - name: Write the fixture
+        run: |
+          cp test/main-package/package.json test/main-package/pnpm-lock.yaml .
+          pnpm install --frozen-lockfile
+          echo 'packages: [packages/*]' > pnpm-workspace.yaml
+          mkdir -p .changeset packages/main packages/other
+          echo '{}' > .changeset/config.json
+          echo '{ "name": "main", "version": "0.4.0" }' > packages/main/package.json
+          echo '{ "name": "other", "version": "1.0.0" }' > packages/other/package.json
+          printf -- '---\n"other": major\n---\n\nA change.\n' > .changeset/other.md
+
+      - name: Main package, with the only changed package ignored
+        uses: ./.github/actions/main-package
+        with:
+          package: main
+          ignore: other
+
+      - name: Check that it added nothing
+        run: |
+          [ ! -e .changeset/main-package.md ] || { echo "::error::the action added a changeset for an ignored package"; exit 1; }
+
+      - name: Main package, with a major held at a minor
+        uses: ./.github/actions/main-package
+        with:
+          package: main
+          zero-major-as-minor: true
+
+      - name: Check the changeset
+        run: |
+          # shellcheck disable=SC2016 # the backticks are Markdown
+          printf -- '---\n"main": minor\n---\n\nPackages changed in this release: `other`.\n' > "$RUNNER_TEMP/expected.md"
+          diff "$RUNNER_TEMP/expected.md" .changeset/main-package.md || { echo "::error::the changeset isn't the expected one"; exit 1; }
+          echo "The action leg passed."
